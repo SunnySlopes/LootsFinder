@@ -17,10 +17,18 @@ class Terrain {
     double raw_density(int x, int y, int z);
     double noise(int id, double x, double y, double z);
     bool solid(int x, int y, int z);
+    /** Density + aquifer + carvers, without structure beards (map / worldSolid path). */
+    bool solid_map(int x, int y, int z);
     double beard(int x, int y, int z);
     bool bedrock(int x, int y, int z);
     bool base_solid(int x, int y, int z);
     bool carved(int x, int y, int z);
+    /** Fluid type using solid_map semantics (no structure beards). */
+    int fluid_type_map(int x, int y, int z);
+    /** Solid or aquifer fluid (map path) — first non-air for slice scans. */
+    bool blocking_map(int x, int y, int z);
+    /** Cached map-slice display height for a fixed sampleY (clears when sampleY changes). */
+    int slice_display_height(int x, int z, int sampleY);
     bool overwritten(int x, int y, int z);
     bool overwritten(int x, int y, int z, int source_x, int source_z);
     void filter_budding(Simulation &result, int source_x, int source_z);

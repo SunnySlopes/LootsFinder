@@ -28,6 +28,7 @@
 | 头文件 | 使用方 |
 |---|---|
 | `include/loots/loots.h` | C++ API，主程序使用；可随源码演进 |
+| `include/loots/worldgen.h` | 地形点查 / 列扫描（`worldSolid`、`worldSliceDisplayHeight` 等） |
 | `include/loots/loots_capi.h` | 稳定 C ABI（`LOOTS_CAPI_VERSION`），供 CLI 和外部工具使用 |
 | `include/loots/version.h` | `LOOTS_VERSION_STRING` + `LOOTS_ABI_VERSION` |
 

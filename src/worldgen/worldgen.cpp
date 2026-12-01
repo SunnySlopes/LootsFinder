@@ -1,21 +1,43 @@
 #include "loots/worldgen.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
 #include <memory>
-#include <mutex>
 #include <utility>
+#include <vector>
 
 #include "terrain.hpp"
+#include "carver.hpp"
 #include "structure_layout/layout.hpp"
 #include "pieces_c.h"
 
 namespace loots {
 namespace {
 
-std::mutex g_terrainMu;
-std::unique_ptr<loots_wg::Terrain> g_terrain;
-uint64_t g_terrainSeed = 0;
-int g_terrainGeneration = -1000;
-int g_terrainMc = -1000;
+// Per-thread Terrain cache: map workers render tiles in parallel, and a global
+// mutex around one shared Terrain would serialize the whole cave layer.
+thread_local std::unique_ptr<loots_wg::Terrain> tls_terrain;
+thread_local uint64_t tls_terrainSeed = 0;
+thread_local int tls_terrainGeneration = -1000;
+thread_local int tls_terrainMc = -1000;
+
+WorldgenCaveStats g_caveStats{};
+bool g_caveStatsEnabled = false;
+
+inline void noteSolid()
+{
+    if (g_caveStatsEnabled) ++g_caveStats.solidCalls;
+}
+inline void noteFluid()
+{
+    if (g_caveStatsEnabled) ++g_caveStats.fluidCalls;
+}
+inline void noteMaskProbe()
+{
+    if (g_caveStatsEnabled) ++g_caveStats.maskProbes;
+}
 
 /**
  * Cubiomes MC_* id -> geode/loots terrain generation profile.
@@ -49,43 +71,342 @@ loots_wg::Terrain &terrainFor(int mc, uint64_t seed)
     // The version id is part of the key: several MC ids share one generation
     // profile but differ in aquifer/biome branches, and the CLI/tests switch
     // versions inside one process.
-    if (!g_terrain || g_terrainSeed != seed || g_terrainGeneration != generation ||
-        g_terrainMc != mc) {
-        g_terrain = std::make_unique<loots_wg::Terrain>(seed, generation, mc);
-        g_terrainSeed = seed;
-        g_terrainGeneration = generation;
-        g_terrainMc = mc;
+    if (!tls_terrain || tls_terrainSeed != seed || tls_terrainGeneration != generation ||
+        tls_terrainMc != mc) {
+        tls_terrain = std::make_unique<loots_wg::Terrain>(seed, generation, mc);
+        tls_terrainSeed = seed;
+        tls_terrainGeneration = generation;
+        tls_terrainMc = mc;
     }
-    return *g_terrain;
+    return *tls_terrain;
+}
+
+bool solidBeard(loots_wg::Terrain &terrain, int x, int y, int z)
+{
+    noteSolid();
+    return terrain.solid(x, y, z);
+}
+
+bool solidMap(loots_wg::Terrain &terrain, int x, int y, int z)
+{
+    noteSolid();
+    return terrain.solid_map(x, y, z);
+}
+
+int fluidBeard(loots_wg::Terrain &terrain, int x, int y, int z)
+{
+    noteFluid();
+    return terrain.fluid_type(x, y, z);
+}
+
+int fluidMap(loots_wg::Terrain &terrain, int x, int y, int z)
+{
+    noteFluid();
+    return terrain.fluid_type_map(x, y, z);
+}
+
+using SolidFn = bool (*)(loots_wg::Terrain &, int, int, int);
+using FluidFn = int (*)(loots_wg::Terrain &, int, int, int);
+
+bool blockingMap(loots_wg::Terrain &terrain, int x, int y, int z)
+{
+    noteSolid();
+    return terrain.blocking_map(x, y, z);
+}
+
+int columnTopBlockingFn(loots_wg::Terrain &terrain, bool useBlocking, SolidFn solid, int x, int z,
+                        int fromY)
+{
+    int y = fromY;
+    if (y > 319) y = 319;
+    if (y < -64) return -64;
+    for (; y >= -64; --y) {
+        if (useBlocking) {
+            if (blockingMap(terrain, x, y, z)) return y;
+        } else if (solid(terrain, x, y, z)) {
+            return y;
+        }
+    }
+    return -64;
+}
+
+int sliceDisplayHeightFn(loots_wg::Terrain &terrain, bool useBlocking, SolidFn solid, int x, int z,
+                         int sampleY)
+{
+    if (sampleY >= 256)
+        return columnTopBlockingFn(terrain, useBlocking, solid, x, z, 319);
+    int y = sampleY;
+    if (y > 319) y = 319;
+    if (y < -64) y = -64;
+    if (useBlocking) {
+        if (blockingMap(terrain, x, y, z)) return y;
+    } else if (solid(terrain, x, y, z)) {
+        return y;
+    }
+    return columnTopBlockingFn(terrain, useBlocking, solid, x, z, y - 1);
+}
+
+constexpr int kLavaTopBlock = -55;
+constexpr int kNoFluidY = -32512;
+
+void classifyOpening(loots_wg::Terrain &terrain, bool useBlocking, SolidFn solid, FluidFn fluid,
+                     int wx, int wz, int displayH, int sampleY, bool sliceMode, bool solidAtCut,
+                     const int16_t *heights, int sx, int sz, int x0, int z0, int cellSize,
+                     uint8_t &caveOut, int16_t &floodOut)
+{
+    caveOut = 0;
+    floodOut = static_cast<int16_t>(kNoFluidY);
+
+    const int cutY = sliceMode ? sampleY : 319;
+    bool isCavity = false;
+    if (sliceMode) {
+        isCavity = !solidAtCut && displayH < cutY;
+    } else {
+        const int probeY = displayH + 1;
+        if (probeY <= 319 && probeY >= -64 && !solid(terrain, wx, probeY, wz) && displayH < 256) {
+            static const int kOrtho[4][2] = {{4, 0}, {-4, 0}, {0, 4}, {0, -4}};
+            for (const auto &d : kOrtho) {
+                int nh;
+                const int nx = wx + d[0];
+                const int nz = wz + d[1];
+                const int lix = nx - x0;
+                const int liz = nz - z0;
+                if (heights && lix >= 0 && lix < sx && liz >= 0 && liz < sz) {
+                    nh = heights[static_cast<size_t>(liz) * static_cast<size_t>(sx) +
+                                 static_cast<size_t>(lix)];
+                } else {
+                    noteMaskProbe();
+                    nh = sliceDisplayHeightFn(terrain, useBlocking, solid, nx, nz, sampleY);
+                }
+                if (nh >= displayH + 3) {
+                    isCavity = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!isCavity) return;
+
+    int fluidType = 0;
+    int fluidY = kNoFluidY;
+    const int yHi = sliceMode ? std::min(cutY, displayH + 16) : displayH + 16;
+    for (int y = std::max(displayH + 1, -64); y <= yHi && y <= 319; ++y) {
+        noteMaskProbe();
+        if (solid(terrain, wx, y, wz)) continue;
+        const int ft = fluid(terrain, wx, y, wz);
+        if (ft != 0) {
+            fluidType = ft;
+            fluidY = y;
+            break;
+        }
+    }
+    if (fluidType == 2) {
+        caveOut = 3;
+        floodOut = static_cast<int16_t>(fluidY);
+    } else if (fluidType == 1) {
+        caveOut = 2;
+        floodOut = static_cast<int16_t>(fluidY);
+    } else {
+        caveOut = 1;
+    }
+    (void)cellSize;
+}
+
+/**
+ * stage:
+ *  0 legacy double scan + point mask, beard solids
+ *  1 merged display + lava-by-displayH, separate mask, beard
+ *  2 + mask reuse (neighbor heights from buffer; cut solidity from scan)
+ *  3 + solid_map / fluid_map
+ *  4 same as 3 (carver Y-index lives in Carver itself)
+ *
+ * useHeightCache: production path only — Terrain::slice_display_height so
+ * adjacent map tiles reuse border columns on the TLS Terrain instance.
+ */
+void buildCaveTile(int stage, bool useHeightCache, loots_wg::Terrain &terrain, int x0, int z0,
+                   int sx, int sz, int sampleY, int cellSize, int16_t *heights, uint8_t *lavaSea,
+                   uint8_t *cave, int16_t *floodY)
+{
+    if (!heights || sx <= 0 || sz <= 0 || cellSize <= 0) return;
+    if (sx % cellSize != 0 || sz % cellSize != 0) return;
+
+    const bool useMapSolid = stage >= 3;
+    SolidFn solid = useMapSolid ? solidMap : solidBeard;
+    FluidFn fluid = useMapSolid ? fluidMap : fluidBeard;
+    const bool sliceMode = sampleY < 256;
+    const bool smartLava = stage >= 1;
+    const bool maskReuse = stage >= 2;
+    const int cellW = sx / cellSize;
+    const int cellH = sz / cellSize;
+    const size_t cells = static_cast<size_t>(cellW) * static_cast<size_t>(cellH);
+
+    if (cave) std::memset(cave, 0, cells);
+    if (floodY) {
+        for (size_t i = 0; i < cells; ++i)
+            floodY[i] = static_cast<int16_t>(kNoFluidY);
+    }
+    if (lavaSea) std::memset(lavaSea, 0, static_cast<size_t>(sx) * static_cast<size_t>(sz));
+
+    if (g_caveStatsEnabled) g_caveStats.columns += static_cast<uint64_t>(sx) * static_cast<uint64_t>(sz);
+
+    // --- heights (+ optional lava) ---------------------------------------
+    if (stage == 0) {
+        for (int iz = 0; iz < sz; ++iz) {
+            const int z = z0 + iz;
+            for (int ix = 0; ix < sx; ++ix) {
+                const int x = x0 + ix;
+                const size_t idx =
+                    static_cast<size_t>(iz) * static_cast<size_t>(sx) + static_cast<size_t>(ix);
+                heights[idx] = static_cast<int16_t>(
+                    sliceDisplayHeightFn(terrain, useMapSolid, solid, x, z, sampleY));
+            }
+        }
+        if (sliceMode && lavaSea) {
+            for (int iz = 0; iz < sz; ++iz) {
+                const int z = z0 + iz;
+                for (int ix = 0; ix < sx; ++ix) {
+                    const int x = x0 + ix;
+                    const size_t idx =
+                        static_cast<size_t>(iz) * static_cast<size_t>(sx) + static_cast<size_t>(ix);
+                    const int realTop =
+                        columnTopBlockingFn(terrain, useMapSolid, solid, x, z, 319);
+                    lavaSea[idx] = realTop <= kLavaTopBlock ? 1 : 0;
+                }
+            }
+        }
+    } else {
+        for (int iz = 0; iz < sz; ++iz) {
+            const int z = z0 + iz;
+            for (int ix = 0; ix < sx; ++ix) {
+                const int x = x0 + ix;
+                const size_t idx =
+                    static_cast<size_t>(iz) * static_cast<size_t>(sx) + static_cast<size_t>(ix);
+                const int displayH =
+                    useHeightCache ? terrain.slice_display_height(x, z, sampleY)
+                                   : sliceDisplayHeightFn(terrain, useMapSolid, solid, x, z, sampleY);
+                heights[idx] = static_cast<int16_t>(displayH);
+                if (sliceMode && lavaSea) {
+                    // displayH already stopped at solid-or-fluid below the cut.
+                    // If that visible surface is at/below the lava top, the slice
+                    // looks straight down onto the lava sea — paint it even when
+                    // there is solid terrain above the cut (underground caves).
+                    // Short-circuit: a floor above -55 cannot be the lava sea.
+                    if (smartLava) lavaSea[idx] = displayH <= kLavaTopBlock ? 1 : 0;
+                }
+            }
+        }
+    }
+
+    if (!cave || !floodY) return;
+
+    // --- cave mask -------------------------------------------------------
+    const int cutY = sliceMode ? sampleY : 319;
+    for (int cj = 0; cj < cellH; ++cj) {
+        for (int ci = 0; ci < cellW; ++ci) {
+            const int wx = x0 + ci * cellSize + cellSize / 2;
+            const int wz = z0 + cj * cellSize + cellSize / 2;
+            const int ix = std::min(sx - 1, ci * cellSize + cellSize / 2);
+            const int iz = std::min(sz - 1, cj * cellSize + cellSize / 2);
+            const int displayH =
+                heights[static_cast<size_t>(iz) * static_cast<size_t>(sx) + static_cast<size_t>(ix)];
+            const size_t cellIndex = static_cast<size_t>(cj) * static_cast<size_t>(cellW) +
+                                     static_cast<size_t>(ci);
+            const int probeY = displayH + 1;
+            if (probeY > 319 || probeY < -64) continue;
+
+            bool solidAtCut = false;
+            if (sliceMode) {
+                if (maskReuse) {
+                    // displayH == cutY means the cut plane itself is solid.
+                    solidAtCut = displayH >= cutY;
+                } else {
+                    noteMaskProbe();
+                    solidAtCut = solid(terrain, wx, cutY, wz);
+                }
+            }
+
+            if (!maskReuse) {
+                // Legacy / stage1: full point-query classification.
+                bool isCavity = false;
+                if (sliceMode) {
+                    isCavity = !solidAtCut && displayH < cutY;
+                } else {
+                    noteMaskProbe();
+                    if (!solid(terrain, wx, probeY, wz) && displayH < 256) {
+                        static const int kOrtho[4][2] = {{4, 0}, {-4, 0}, {0, 4}, {0, -4}};
+                        for (const auto &d : kOrtho) {
+                            noteMaskProbe();
+                            const int nh = sliceDisplayHeightFn(terrain, useMapSolid, solid,
+                                                                wx + d[0], wz + d[1], sampleY);
+                            if (nh >= displayH + 3) {
+                                isCavity = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!isCavity) continue;
+
+                int fluidType = 0;
+                int fluidY = kNoFluidY;
+                const int yHi = sliceMode ? std::min(cutY, displayH + 16) : displayH + 16;
+                for (int y = std::max(displayH + 1, -64); y <= yHi && y <= 319; ++y) {
+                    noteMaskProbe();
+                    if (solid(terrain, wx, y, wz)) continue;
+                    const int ft = fluid(terrain, wx, y, wz);
+                    if (ft != 0) {
+                        fluidType = ft;
+                        fluidY = y;
+                        break;
+                    }
+                }
+                if (fluidType == 2) {
+                    cave[cellIndex] = 3;
+                    floodY[cellIndex] = static_cast<int16_t>(fluidY);
+                } else if (fluidType == 1) {
+                    cave[cellIndex] = 2;
+                    floodY[cellIndex] = static_cast<int16_t>(fluidY);
+                } else {
+                    cave[cellIndex] = 1;
+                }
+                continue;
+            }
+
+            uint8_t caveOut = 0;
+            int16_t floodOut = static_cast<int16_t>(kNoFluidY);
+            classifyOpening(terrain, useMapSolid, solid, fluid, wx, wz, displayH, sampleY, sliceMode,
+                            solidAtCut, heights, sx, sz, x0, z0, cellSize, caveOut, floodOut);
+            cave[cellIndex] = caveOut;
+            floodY[cellIndex] = floodOut;
+        }
+    }
 }
 
 } // namespace
 
 int worldSurfaceHeight(int mc, uint64_t seed, int x, int z)
 {
-    std::lock_guard<std::mutex> lock(g_terrainMu);
     return terrainFor(mc, seed).height_world_surface(x, z);
 }
 
 int worldOceanFloorHeight(int mc, uint64_t seed, int x, int z)
 {
+    auto &terrain = terrainFor(mc, seed);
     for (int y = 63; y >= -64; y--) {
-        if (worldBeard(mc, seed, x, y, z) != 0.0) continue;
-        if (worldSolid(mc, seed, x, y, z)) return y + 1;
+        if (terrain.beard(x, y, z) != 0.0) continue;
+        if (terrain.solid(x, y, z)) return y + 1;
     }
     return -64;
 }
 
 bool worldSolid(int mc, uint64_t seed, int x, int y, int z)
 {
-    std::lock_guard<std::mutex> lock(g_terrainMu);
-    return terrainFor(mc, seed).solid(x, y, z);
+    return terrainFor(mc, seed).solid_map(x, y, z);
 }
 
 int worldFluidType(int mc, uint64_t seed, int x, int y, int z)
 {
-    std::lock_guard<std::mutex> lock(g_terrainMu);
-    return terrainFor(mc, seed).fluid_type(x, y, z);
+    return terrainFor(mc, seed).fluid_type_map(x, y, z);
 }
 
 bool worldMineshaftBlockingBiome(int mc, uint64_t seed, int x, int y, int z)
@@ -95,14 +416,93 @@ bool worldMineshaftBlockingBiome(int mc, uint64_t seed, int x, int y, int z)
 
 bool worldBaseSolid(int mc, uint64_t seed, int x, int y, int z)
 {
-    std::lock_guard<std::mutex> lock(g_terrainMu);
     return terrainFor(mc, seed).base_solid(x, y, z);
 }
 
 double worldBeard(int mc, uint64_t seed, int x, int y, int z)
 {
-    std::lock_guard<std::mutex> lock(g_terrainMu);
     return terrainFor(mc, seed).beard(x, y, z);
+}
+
+int worldColumnTopSolid(int mc, uint64_t seed, int x, int z, int fromY)
+{
+    return columnTopBlockingFn(terrainFor(mc, seed), true, solidMap, x, z, fromY);
+}
+
+int worldSliceDisplayHeight(int mc, uint64_t seed, int x, int z, int sampleY)
+{
+    return terrainFor(mc, seed).slice_display_height(x, z, sampleY);
+}
+
+void worldSliceDisplayHeights(int mc, uint64_t seed, int x0, int z0, int sx, int sz,
+                              int sampleY, int16_t *heights)
+{
+    if (!heights || sx <= 0 || sz <= 0) return;
+    auto &terrain = terrainFor(mc, seed);
+    for (int iz = 0; iz < sz; ++iz) {
+        const int z = z0 + iz;
+        for (int ix = 0; ix < sx; ++ix) {
+            const int x = x0 + ix;
+            heights[static_cast<size_t>(iz) * static_cast<size_t>(sx) + static_cast<size_t>(ix)] =
+                static_cast<int16_t>(terrain.slice_display_height(x, z, sampleY));
+        }
+    }
+}
+
+void worldBuildTerrainCaveTile(int mc, uint64_t seed, int x0, int z0, int sx, int sz,
+                               int sampleY, int cellSize, int16_t *heights, uint8_t *lavaSea,
+                               uint8_t *cave, int16_t *floodY)
+{
+    buildCaveTile(4, true, terrainFor(mc, seed), x0, z0, sx, sz, sampleY, cellSize, heights,
+                  lavaSea, cave, floodY);
+}
+
+void worldgenResetCaveStats()
+{
+    g_caveStats = {};
+}
+
+WorldgenCaveStats worldgenCaveStats()
+{
+    return g_caveStats;
+}
+
+uint64_t worldCarverShapeTests()
+{
+    return loots_wg::carverShapeTests();
+}
+
+void worldCarverResetShapeTests()
+{
+    loots_wg::carverResetShapeTests();
+}
+
+void worldCarverSetYIndexEnabled(bool enabled)
+{
+    loots_wg::carverSetYIndexEnabled(enabled);
+}
+
+void worldBuildTerrainCaveTileStage(int stage, int mc, uint64_t seed, int x0, int z0, int sx,
+                                    int sz, int sampleY, int cellSize, int16_t *heights,
+                                    uint8_t *lavaSea, uint8_t *cave, int16_t *floodY)
+{
+    // Fresh Terrain so beard lazy-init / caches do not leak across stages.
+    tls_terrain.reset();
+    tls_terrainSeed = 0;
+    tls_terrainGeneration = -1000;
+    tls_terrainMc = -1000;
+
+    g_caveStatsEnabled = true;
+    worldgenResetCaveStats();
+    loots_wg::carverResetShapeTests();
+    const auto t0 = std::chrono::steady_clock::now();
+    buildCaveTile(stage, false, terrainFor(mc, seed), x0, z0, sx, sz, sampleY, cellSize, heights,
+                  lavaSea, cave, floodY);
+    const auto t1 = std::chrono::steady_clock::now();
+    g_caveStats.millis =
+        std::chrono::duration<double, std::milli>(t1 - t0).count();
+    g_caveStats.carvedTests = loots_wg::carverShapeTests();
+    g_caveStatsEnabled = false;
 }
 
 bool ancientCityLayout(int mc, uint64_t seed, int x, int z,
@@ -130,6 +530,7 @@ bool ancientCityLayout(int mc, uint64_t seed, int x, int z,
         {42, "ancient_city/structures/ice_box_1"},
     };
 
+    out.clear();
     for (const auto &p : chamber.placed) {
         const char *name = nullptr;
         for (const auto &m : kPieces) {

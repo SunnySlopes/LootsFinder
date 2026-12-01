@@ -40,6 +40,10 @@ struct Shape {
 struct Source {
     std::vector<Shape> shapes;
     std::vector<std::array<float, 384>> widths;
+    // Section aggregates only: shape indices that can affect each local Y in the
+    // 16-block-tall section. Empty for per-chunk carver sources.
+    std::array<std::vector<uint16_t>, 16> shapes_at_ly{};
+    bool y_indexed = false;
 };
 
 void cave_tunnel(Source &out, uint64_t seed, double x, double y, double z, double horizontal, double vertical,
@@ -238,6 +242,20 @@ struct Carver::Impl {
                     out.shapes.push_back(s);
                 }
             }
+        // Index shapes by local Y so contains() skips most AABB tests.
+        if (out.shapes.size() <= 0xffff) {
+            for (size_t i = 0; i < out.shapes.size(); ++i) {
+                const auto &s = out.shapes[i];
+                const int y_lo = int(std::floor(s.y - s.ry));
+                const int y_hi = int(std::floor(s.y + s.ry)) + 1;
+                const int from = std::max(y0, y_lo);
+                const int to = std::min(y1, y_hi);
+                for (int y = from; y <= to; ++y)
+                    out.shapes_at_ly[static_cast<size_t>(y - y0)].push_back(
+                        static_cast<uint16_t>(i));
+            }
+            out.y_indexed = true;
+        }
         if (sections.size() >= 8192) {
             sections.erase(section_order.front());
             section_order.pop_front();
@@ -251,23 +269,50 @@ Carver::Carver(uint64_t seed) : impl_(std::make_unique<Impl>(seed)) {}
 
 Carver::~Carver() = default;
 
+namespace {
+thread_local uint64_t g_carverShapeTests = 0;
+thread_local bool g_carverUseYIndex = true;
+} // namespace
+
+uint64_t carverShapeTests() { return g_carverShapeTests; }
+void carverResetShapeTests() { g_carverShapeTests = 0; }
+void carverSetYIndexEnabled(bool enabled) { g_carverUseYIndex = enabled; }
+
 bool Carver::contains(int x, int y, int z) {
     if (y <= -63 || y > 312)
         return false;
-    const auto &source = impl_->section(floor_div(x, 16), floor_div(y, 16), floor_div(z, 16));
-    for (auto &s : source.shapes) {
-        if (x + 0.5 <= s.x - s.rx || x + 0.5 >= s.x + s.rx || z + 0.5 <= s.z - s.rx || z + 0.5 >= s.z + s.rx)
-            continue;
+    const int cy = floor_div(y, 16);
+    const auto &source = impl_->section(floor_div(x, 16), cy, floor_div(z, 16));
+    if (source.shapes.empty())
+        return false;
+
+    auto hit = [&](const Shape &s) -> bool {
+        ++g_carverShapeTests;
+        if (x + 0.5 <= s.x - s.rx || x + 0.5 >= s.x + s.rx || z + 0.5 <= s.z - s.rx ||
+            z + 0.5 >= s.z + s.rx)
+            return false;
         if (y <= int(std::floor(s.y - s.ry)) - 1 || y > int(std::floor(s.y + s.ry)) + 1)
-            continue;
+            return false;
         double dx = (x + 0.5 - s.x) / s.rx, dz = (z + 0.5 - s.z) / s.rx, dy = (y - 0.5 - s.y) / s.ry,
                horizontal = dx * dx + dz * dz;
         if (horizontal >= 1)
-            continue;
-        if (s.canyon < 0) {
-            if (dy > s.floor && horizontal + dy * dy < 1)
+            return false;
+        if (s.canyon < 0)
+            return dy > s.floor && horizontal + dy * dy < 1;
+        return horizontal * source.widths[s.canyon][y + 63] + dy * dy / 6.0 < 1;
+    };
+
+    if (g_carverUseYIndex && source.y_indexed) {
+        const auto &bucket = source.shapes_at_ly[static_cast<size_t>(y - cy * 16)];
+        for (uint16_t idx : bucket) {
+            if (hit(source.shapes[idx]))
                 return true;
-        } else if (horizontal * source.widths[s.canyon][y + 63] + dy * dy / 6.0 < 1)
+        }
+        return false;
+    }
+
+    for (const auto &s : source.shapes) {
+        if (hit(s))
             return true;
     }
     return false;

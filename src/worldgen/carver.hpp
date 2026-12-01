@@ -12,4 +12,9 @@ class Carver {
     ~Carver();
     bool contains(int x, int y, int z);
 };
+
+/** Benchmark helpers for Carver::contains shape-scan cost. */
+uint64_t carverShapeTests();
+void carverResetShapeTests();
+void carverSetYIndexEnabled(bool enabled);
 }

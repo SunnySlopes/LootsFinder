@@ -283,6 +283,10 @@ struct Terrain::Impl {
     // 高度图缓存：height_world_surface / height_ocean_floor 都是纯函数，
     // 且被覆盖模型在复核阶段高频查询，必须缓存。
     std::unordered_map<uint64_t, int> height_cache;
+    // Map-slice display height cache (sampleY is part of the keying via
+    // slice_cache_sample_y; changing sampleY clears the map).
+    std::unordered_map<uint64_t, int> slice_height_cache;
+    int slice_cache_sample_y = 0x7fffffff;
     // C：晶洞之前/之后特征的覆盖模型；默认未启用。
     std::unique_ptr<Overwrites> overwrites;
     bool overwrites_enabled = false;
@@ -1058,6 +1062,16 @@ bool Terrain::solid(int x, int y, int z) {
     return !carved(x, y, z) || impl_->aquifer_solid(x, y, z, 0);
 }
 
+bool Terrain::solid_map(int x, int y, int z) {
+    if (y < -64 || y >= 320)
+        return false;
+    // Map / worldSolid path: density + aquifer + carvers, no structure beards.
+    double d = density(x, y, z);
+    if (d <= 0)
+        return impl_->aquifer_solid(x, y, z, d);
+    return !carved(x, y, z) || impl_->aquifer_solid(x, y, z, 0);
+}
+
 int Terrain::fluid_type(int x, int y, int z) {
     if (y < -64 || y >= 320)
         return 0;
@@ -1068,6 +1082,74 @@ int Terrain::fluid_type(int x, int y, int z) {
     int fluid = 0;
     impl_->aquifer_solid(x, y, z, d, nullptr, &fluid);
     return fluid;
+}
+
+int Terrain::fluid_type_map(int x, int y, int z) {
+    if (y < -64 || y >= 320)
+        return 0;
+    double d = density(x, y, z);
+    if (d > 0)
+        return 0;
+    int fluid = 0;
+    impl_->aquifer_solid(x, y, z, d, nullptr, &fluid);
+    return fluid;
+}
+
+bool Terrain::blocking_map(int x, int y, int z) {
+    if (y < -64 || y >= 320)
+        return false;
+    // One density eval: solid (incl. carved→aquifer) or aquifer fluid.
+    double d = density(x, y, z);
+    if (d > 0)
+        return !carved(x, y, z) || impl_->aquifer_solid(x, y, z, 0);
+    int fluid = 0;
+    if (impl_->aquifer_solid(x, y, z, d, nullptr, &fluid))
+        return true;
+    return fluid != 0;
+}
+
+int Terrain::slice_display_height(int x, int z, int sampleY) {
+    if (impl_->slice_cache_sample_y != sampleY) {
+        impl_->slice_height_cache.clear();
+        impl_->slice_cache_sample_y = sampleY;
+    }
+    const auto k = key(x, z);
+    const auto found = impl_->slice_height_cache.find(k);
+    if (found != impl_->slice_height_cache.end())
+        return found->second;
+
+    // Stop at the highest solid or fluid (non-air). Flooded caves exit early
+    // at the water/lava surface instead of scanning through to stone.
+    int height;
+    if (sampleY >= 256) {
+        height = -64;
+        for (int y = 319; y >= -64; --y) {
+            if (blocking_map(x, y, z)) {
+                height = y;
+                break;
+            }
+        }
+    } else {
+        int y = sampleY;
+        if (y > 319) y = 319;
+        if (y < -64) y = -64;
+        if (blocking_map(x, y, z)) {
+            height = y;
+        } else {
+            height = -64;
+            for (--y; y >= -64; --y) {
+                if (blocking_map(x, y, z)) {
+                    height = y;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (impl_->slice_height_cache.size() >= 65536)
+        impl_->slice_height_cache.clear();
+    impl_->slice_height_cache.emplace(k, height);
+    return height;
 }
 
 double Terrain::beard(int x, int y, int z) {

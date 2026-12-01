@@ -30,6 +30,7 @@ needs from there is supplied by loots' own worldgen module. That keeps the map p
 | header | audience |
 |---|---|
 | `include/loots/loots.h` | C++ API, used by the host; can evolve with the source |
+| `include/loots/worldgen.h` | terrain point/column queries (`worldSolid`, `worldSliceDisplayHeight`, …) |
 | `include/loots/loots_capi.h` | stable C ABI (`LOOTS_CAPI_VERSION`) for the CLI and external tools |
 | `include/loots/version.h` | `LOOTS_VERSION_STRING` + `LOOTS_ABI_VERSION` |
 
