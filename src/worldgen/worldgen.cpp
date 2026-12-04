@@ -426,7 +426,9 @@ double worldBeard(int mc, uint64_t seed, int x, int y, int z)
 
 int worldColumnTopSolid(int mc, uint64_t seed, int x, int z, int fromY)
 {
-    return columnTopBlockingFn(terrainFor(mc, seed), true, solidMap, x, z, fromY);
+    // Solid only (not fluid). Blocking would stop on aquifer water and hide
+    // flooded caves from callers that treat the result as a solid floor.
+    return columnTopBlockingFn(terrainFor(mc, seed), false, solidMap, x, z, fromY);
 }
 
 int worldSliceDisplayHeight(int mc, uint64_t seed, int x, int z, int sampleY)
