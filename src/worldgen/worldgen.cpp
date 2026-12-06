@@ -146,7 +146,8 @@ int sliceDisplayHeightFn(loots_wg::Terrain &terrain, bool useBlocking, SolidFn s
     return columnTopBlockingFn(terrain, useBlocking, solid, x, z, y - 1);
 }
 
-constexpr int kLavaTopBlock = -55;
+constexpr int kLavaLevel = -54;
+constexpr int kLavaTopBlock = kLavaLevel - 1; // -55: top lava-sea block
 constexpr int kNoFluidY = -32512;
 
 void classifyOpening(loots_wg::Terrain &terrain, bool useBlocking, SolidFn solid, FluidFn fluid,
@@ -285,13 +286,30 @@ void buildCaveTile(int stage, bool useHeightCache, loots_wg::Terrain &terrain, i
                     useHeightCache ? terrain.slice_display_height(x, z, sampleY)
                                    : sliceDisplayHeightFn(terrain, useMapSolid, solid, x, z, sampleY);
                 heights[idx] = static_cast<int16_t>(displayH);
-                if (sliceMode && lavaSea) {
-                    // displayH already stopped at solid-or-fluid below the cut.
-                    // If that visible surface is at/below the lava top, the slice
-                    // looks straight down onto the lava sea — paint it even when
-                    // there is solid terrain above the cut (underground caves).
-                    // Short-circuit: a floor above -55 cannot be the lava sea.
-                    if (smartLava) lavaSea[idx] = displayH <= kLavaTopBlock ? 1 : 0;
+                if (sliceMode && lavaSea && smartLava) {
+                    // Lava-sea paint:
+                    // - Cut at/below -55: vanilla has no air in this band —
+                    //   non-solid at the cut is lava; solid rock keeps biome.
+                    //   Only the *current* cut matters (never paint from
+                    //   heights above sampleY, or every underground tile goes
+                    //   orange via clamped height ≤ -55).
+                    // - Cut above -55: mark when looking onto the lava floor /
+                    //   -54 interface, not solid terrain above the band.
+                    if (sampleY <= kLavaTopBlock) {
+                        lavaSea[idx] = solid(terrain, x, sampleY, z) ? 0 : 1;
+                    } else if (displayH > kLavaLevel) {
+                        lavaSea[idx] = 0;
+                    } else if (fluid(terrain, x, displayH, z) == 2) {
+                        lavaSea[idx] = 1;
+                    } else if (displayH == kLavaLevel &&
+                               fluid(terrain, x, kLavaTopBlock, z) == 2) {
+                        lavaSea[idx] = 1;
+                    } else if (displayH <= kLavaTopBlock) {
+                        // Looking down onto the lava band from above.
+                        lavaSea[idx] = solid(terrain, x, displayH, z) ? 0 : 1;
+                    } else {
+                        lavaSea[idx] = 0;
+                    }
                 }
             }
         }

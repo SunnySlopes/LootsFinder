@@ -391,9 +391,10 @@ unsigned long long loots_structure_loot_seed_index(int mc, unsigned long long se
 
 int loots_biome_at(int mc, unsigned long long seed, int x, int z)
 {
-    static Generator gen;
-    static int genMc = -1;
-    static unsigned long long genSeed = 0;
+    /* Per-thread: dungeon mineshaft workers call biome helpers concurrently. */
+    _Thread_local static Generator gen;
+    _Thread_local static int genMc = -1;
+    _Thread_local static unsigned long long genSeed = 0;
     if (genMc != mc || genSeed != seed) {
         setupGenerator(&gen, mc, 0);
         applySeed(&gen, DIM_OVERWORLD, seed);
@@ -425,9 +426,9 @@ const char *loots_biome_name_at(int mc, unsigned long long seed, int x, int y, i
 
 int loots_biome_exact(int mc, unsigned long long seed, int x, int z)
 {
-    static Generator gen;
-    static int genMc = -1;
-    static unsigned long long genSeed = 0;
+    _Thread_local static Generator gen;
+    _Thread_local static int genMc = -1;
+    _Thread_local static unsigned long long genSeed = 0;
     if (genMc != mc || genSeed != seed) {
         setupGenerator(&gen, mc, 0);
         applySeed(&gen, DIM_OVERWORLD, seed);
@@ -439,9 +440,9 @@ int loots_biome_exact(int mc, unsigned long long seed, int x, int z)
 
 int loots_biome_exact_y(int mc, unsigned long long seed, int x, int y, int z)
 {
-    static Generator gen;
-    static int genMc = -1;
-    static unsigned long long genSeed = 0;
+    _Thread_local static Generator gen;
+    _Thread_local static int genMc = -1;
+    _Thread_local static unsigned long long genSeed = 0;
     if (genMc != mc || genSeed != seed) {
         setupGenerator(&gen, mc, 0);
         applySeed(&gen, DIM_OVERWORLD, seed);
@@ -453,9 +454,9 @@ int loots_biome_exact_y(int mc, unsigned long long seed, int x, int y, int z)
 
 int loots_surface_height(int mc, unsigned long long seed, int x, int z)
 {
-    static Generator hgen;
-    static int hgenMc = -1;
-    static unsigned long long hgenSeed = 0;
+    _Thread_local static Generator hgen;
+    _Thread_local static int hgenMc = -1;
+    _Thread_local static unsigned long long hgenSeed = 0;
     float y = 0.0f;
     if (hgenMc != mc || hgenSeed != seed) {
         setupGenerator(&hgen, mc, 0);
@@ -472,9 +473,9 @@ int loots_surface_height(int mc, unsigned long long seed, int x, int z)
 int loots_mineshaft_positions(int mc, unsigned long long seed, int chunk_x0, int chunk_z0,
                               int chunk_x1, int chunk_z1, loots_found *out, int capacity)
 {
-    static Generator gen;
-    static int genMc = -1;
-    static unsigned long long genSeed = 0;
+    _Thread_local static Generator gen;
+    _Thread_local static int genMc = -1;
+    _Thread_local static unsigned long long genSeed = 0;
     Pos buffer[4096];
     int count;
     if (!out || capacity <= 0) return 0;

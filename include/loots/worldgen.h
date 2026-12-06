@@ -65,9 +65,10 @@ void worldSliceDisplayHeights(int mc, uint64_t seed, int x0, int z0, int sx, int
  *
  * For every column in [x0,x0+sx)×[z0,z0+sz):
  *   - writes display height (same semantics as worldSliceDisplayHeight)
- *   - when sampleY < 256 and lavaSea != nullptr, writes 1 iff the slice
- *     display height is at or below -55 (looking down from the cut lands on
- *     the lava sea), including underground cavities that are not open to sky
+ *   - when sampleY < 256 and lavaSea != nullptr, writes 1 for lava-sea columns:
+ *     sampleY ≤ -55 → non-solid at the cut is lava (no air in that band);
+ *     solid rock at the cut stays unmarked. sampleY > -55 → visible floor in
+ *     the lava band / -54 interface. Never paints from clamped heights alone.
  *   - classifies 4×4 cell openings into cave[] / floodY[] without re-querying
  *     solids already observed during the height scan
  *
