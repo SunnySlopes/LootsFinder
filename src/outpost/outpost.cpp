@@ -27,7 +27,7 @@ bool pillagerOutpostLoot(int mc, uint64_t seed, int x, int z, OutpostLoot &out)
 
     out.exists = true;
     out.pieces = as.pieceCount;
-    out.allayEvaluated = mc <= 35;
+    out.allayEvaluated = mc <= 36;
     if (out.allayEvaluated && mc >= 23) {
         out.allayCages = as.allayCages;
         out.hasAllay = out.allayCages > 0;

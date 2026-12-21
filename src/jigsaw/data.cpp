@@ -376,7 +376,7 @@ const Data &dataShared()
 
 const Data &dataFor(int mc)
 {
-    // 1.20.1 (25) through 26.3 (35): all bastion/trail-ruins/outpost jigsaw
+    // 1.20.1 (25) through 26.4 (36): all bastion/trail-ruins/outpost jigsaw
     // inputs are byte-identical; only the outpost spawn-override serialization
     // differs.  1.19.2 (23) has the same outpost templates/pools/config (the
     // pools are code-defined there), so it also uses this data.  Older versions

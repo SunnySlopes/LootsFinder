@@ -63,10 +63,11 @@ uint64_t suspiciousLootSeed(int x, int y, int z)
 }
 
 /** Ocean ruins are two separate surface-step entries (cold=7/warm=8 before
- *  26.3; 26.3 inserted 18 entries before them -> cold=25/warm=26). */
+ *  26.3; 26.3 inserted 18 entries before them -> cold=25/warm=26). 26.4 keeps
+ *  the same existing-biome feature lists, so the 26.3 indices still apply. */
 uint64_t oceanRuinLootSeed(int mc, uint64_t seed, int x, int z, bool warm)
 {
-    if (mc >= 24 && mc <= 35) {
+    if (mc >= 24) {
         const int index = mc >= 35 ? (warm ? 26 : 25) : (warm ? 8 : 7);
         return loots_structure_loot_seed_index(mc, seed, x, z, 4, index);
     }

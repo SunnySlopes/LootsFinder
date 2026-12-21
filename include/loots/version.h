@@ -25,6 +25,7 @@ enum class VersionFamily {
     v261,    // 26.1.x
     v262,    // 26.2
     v263,    // 26.3
+    v264,    // 26.4
 };
 
 VersionFamily versionFamily(int mc);

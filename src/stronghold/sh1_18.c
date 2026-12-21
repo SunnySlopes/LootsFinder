@@ -55,6 +55,7 @@ static const char *versionName(int mc)
     case MC_26_1:    return "26.1";
     case MC_26_2:    return "26.2";
     case MC_26_3:    return "26.3";
+    case MC_26_4:    return "26.4";
     default:         return "?";
     }
 }

@@ -80,6 +80,7 @@ loots-cli ocean-ruin --mc 35 --seed 12345 --x 10592 --z -2080
 - `29` = 1.21.5
 - `32` = 1.21.11
 - `35` = 26.3
+- `36` = 26.4
 
 `--flags` 可选，用于大生物群系等，默认 `0`。
 
@@ -148,9 +149,10 @@ All-In-One 发行包采用的就是这种方式。
 | `data/loot_tables.hpp` | 客户端 jar `loot_table/**` | 是 |
 | `data/stronghold_loot_tables.hpp` | 1.20+ 共用要塞图书馆/走廊/交叉口战利品表 | 是 |
 | `data/loot_tables_26_3.hpp` | 26.3 战利品表版本段 | 是 |
+| `data/loot_tables_26_4.hpp` | 26.4 战利品表版本段 | 是 |
 | `data/chest_layouts.hpp` | 结构 `.nbt` 模板 | 是 |
 | `data/jigsaw_templates.hpp` | 远古城市模板/pool 子集 | 是 |
-| `data/jigsaw_data.hpp` | 1.20.1–26.3 共用的完整 jigsaw 数据 | 是 |
+| `data/jigsaw_data.hpp` | 1.20.1–26.4 共用的完整 jigsaw 数据 | 是 |
 | `data/enchantments.hpp` | 附魔表 | 是 |
 | `data/mansion_templates.hpp` | 林地府邸模板 | 是 |
 | `data/trail_ruins*.hpp` | 古迹废墟模板 | 是 |
@@ -209,14 +211,14 @@ python tools/verify_py/verify_loot_tables.py
 | 沙漠水井陶片（2 种） | 已完成 | 已完成；≤26.2 `DesertWellFeature`，26.3 OverlayFeature + TemplateFeature |
 
 **共用 jigsaw 实现**：堡垒遗迹、古迹废墟、掠夺者前哨站悦灵笼共用
-`src/jigsaw/` 的精确 `JigsawPlacement`（1.20.1–26.3；前哨站悦灵另覆盖
+`src/jigsaw/` 的精确 `JigsawPlacement`（1.20.1–26.4；前哨站悦灵另覆盖
 1.19.2）。三者的模板、pool 和 structure 数据在受支持版本间一致，只有
 地形高度 profile 随版本变化；前哨站额外使用 `outpost_rot` 存活判定。
 版本覆盖与测试见下方「Jigsaw 结构精度」。
 
 调用方必须容忍 `exists = false` 和空结果。Java 26.3 后端是 oracle，
 不会链接进便携版主程序。战利品表（唱片/陶片/纹饰）另由多版本 golden
-oracle 覆盖：`tools/generate_golden.py` 读取 1.18.2–26.3 各版本 jar，
+oracle 覆盖：`tools/generate_golden.py` 读取 1.18.2–26.4.1 各版本 jar，
 `loots-goldentest` 对每个受支持版本逐 seed 比对 `discMask`/`sherdMask`。
 
 ## 已知限制
@@ -246,11 +248,11 @@ oracle 覆盖：`tools/generate_golden.py` 读取 1.18.2–26.3 各版本 jar，
 placement/selection priority、SequencedPriorityIterator 队列、expansion hack、
 junction，以及精确的 `WORLD_SURFACE_WG` 高度。
 
-版本覆盖：1.20.1、1.21.1、1.21.4、1.21.10、26.1.2、26.2、26.3 的 jar 中，
+版本覆盖：1.20.1、1.21.1、1.21.4、1.21.10、26.1.2、26.2、26.3、26.4.1 的 jar 中，
 堡垒/古迹/前哨站的模板、pool 和 structure 数据**完全一致**（用
 `tools/compare_jigsaw_versions.py` 核对；只有前哨站 spawn_override 的序列化形式不同）。
-因此 1.20.1–26.3 共用同一份数据，`worldgen` 按版本选择对应的地形 profile
-（1.20–1.21.4、1.21.9–26.2、26.3）。1.19.2 的前哨站模板、代码内 pool 和
+因此 1.20.1–26.4 共用同一份数据，`worldgen` 按版本选择对应的地形 profile
+（1.20–1.21.4、1.21.9–26.2、26.3/26.4）。1.19.2 的前哨站模板、代码内 pool 和
 `JigsawStructure` 配置与 26.3 相同，悦灵笼放置已用真实 1.19.2 jar 对照样本验证，
 地形使用 generation -3。
 

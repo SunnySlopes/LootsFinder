@@ -8,6 +8,7 @@
 #include "enchantments.hpp"
 #include "loot_tables.hpp"
 #include "loot_tables_26_3.hpp"
+#include "loot_tables_26_4.hpp"
 #include "stronghold_loot_tables.hpp"
 #include "loots/rng.h"
 #include "util.h"
@@ -50,7 +51,20 @@ TableData findTable(const char *name, int mc)
     // chests/desert_pyramid through the short-name fallback.
     const bool allowShort = slash == nullptr;
 
-    if (mc == 35 || mc < 0) {
+    if (mc >= 36 || mc < 0) {
+        for (const auto &table : data264::kTables) {
+            if (tableNameExact(name, table.name))
+                return {&table, data264::kPools, data264::kEntries, data264::kOps,
+                        data264::kConditions};
+        }
+        if (allowShort) {
+            for (const auto &table : data264::kTables) {
+                if (tableNameShort(shortName, table.name))
+                    return {&table, data264::kPools, data264::kEntries, data264::kOps,
+                            data264::kConditions};
+            }
+        }
+    } else if (mc == 35) {
         for (const auto &table : data263::kTables) {
             if (tableNameExact(name, table.name))
                 return {&table, data263::kPools, data263::kEntries, data263::kOps,
@@ -378,7 +392,7 @@ void applyEnchantRandomly(LegacyRandom &rng, const char *item, const char *arg, 
     int lvlLo = explicitOne ? lo : 1;
     int lvlHi = explicitOne ? hi : e.maxLevel;
     if (lvlHi < lvlLo) lvlHi = lvlLo;
-    chosenLevel = mc == 35 ? rollCount(rng, lvlLo, lvlHi) : lvlLo + rng.nextInt(lvlHi - lvlLo + 1);
+    chosenLevel = mc >= 35 ? rollCount(rng, lvlLo, lvlHi) : lvlLo + rng.nextInt(lvlHi - lvlLo + 1);
     (void)unknown;
 }
 
@@ -417,7 +431,7 @@ ChestReward evaluateChest(const char *tableName, uint64_t lootSeed, int mc,
                           const LootContext &context)
 {
     ChestReward out;
-    if (mc == 35 && lootSeed == 0) return out;
+    if (mc >= 35 && lootSeed == 0) return out;
     const auto tables = findTable(tableName, mc);
     const data::Table *table = tables.table;
     if (!table) return out;
@@ -439,7 +453,7 @@ ChestReward evaluateChest(const char *tableName, uint64_t lootSeed, int mc,
         if (totalWeight <= 0) continue;
 
         for (int r = 0; r < rolls && !unknown; r++) {
-            int pick = mc == 35 && pool.count == 1 ? 0 : rng.nextInt(totalWeight);
+            int pick = mc >= 35 && pool.count == 1 ? 0 : rng.nextInt(totalWeight);
             const data::Entry *entry = nullptr;
             for (int i = 0; i < pool.count; i++) {
                 const data::Entry &candidate = tables.entries[pool.first + i];

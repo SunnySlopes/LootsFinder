@@ -147,7 +147,7 @@ bool trailRuinsLoot(int mc, uint64_t seed, int x, int z, StructureLoot &out)
     out.x = x;
     out.z = z;
     out.kind = "trail_ruins";
-    if (mc < 25 || mc > 35) return false;
+    if (mc < 25 || mc > 36) return false;
 
     const auto &data = jigsaw::dataFor(mc);
     if (!data.available()) return false;

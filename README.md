@@ -70,7 +70,7 @@ loots-cli sponge --mc 32 --seed 12345 --x -40 --z 80
 ```
 
 `--mc` is the cubiomes `MC_*` numeric id (`23` = 1.19.2, `25` = 1.20.6,
-`29` = 1.21.5, `32` = 1.21.11, `35` = 26.3). `--flags` is optional
+`29` = 1.21.5, `32` = 1.21.11, `35` = 26.3, `36` = 26.4). `--flags` is optional
 (large biomes and friends, default `0`).
 
 Example:
@@ -139,10 +139,11 @@ includes and is gitignored.
 | `data/loot_tables.hpp` | client jar loot_table/** | yes |
 | `data/stronghold_loot_tables.hpp` | shared 1.20+ stronghold library/corridor/crossing tables | yes |
 | `data/loot_tables_26_3.hpp` | 26.3 loot-table band | yes |
+| `data/loot_tables_26_4.hpp` | 26.4 loot-table band | yes |
 | `data/chest_layouts.hpp` | structure .nbt templates | yes |
 | `data/trial_pots.hpp` | trial-chamber template names + pot/container offsets | yes |
 | `data/jigsaw_templates.hpp` | ancient-city template/pool subset | yes |
-| `data/jigsaw_data.hpp` | full jigsaw data shared by 1.20.1-26.3 | yes |
+| `data/jigsaw_data.hpp` | full jigsaw data shared by 1.20.1-26.4 | yes |
 | `data/enchantments.hpp` | enchantment tables | yes |
 | `data/mansion_templates.hpp` | woodland mansion templates | yes |
 | `data/trail_ruins*.hpp` | trail ruins templates | yes |
@@ -202,7 +203,7 @@ The module owns the 26.3 ancient-city layout and exact terrain queries, so
 
 **Shared jigsaw implementation**: bastion remnants, trail ruins and
 pillager-outpost allay cages share the exact `JigsawPlacement` port in
-`src/jigsaw/` (1.20.1-26.3; outpost allay also covers 1.19.2). Their templates,
+`src/jigsaw/` (1.20.1-26.4; outpost allay also covers 1.19.2). Their templates,
 pools and structure data are identical across those versions; only the terrain
 height profile changes, and outposts additionally use the `outpost_rot` survival
 check. Version coverage and tests are in "Jigsaw accuracy" below.
@@ -210,7 +211,7 @@ check. Version coverage and tests are in "Jigsaw accuracy" below.
 Consumers must tolerate `exists = false` and empty result vectors. The Java
 26.3 backend is the oracle; it is not linked into the portable host. Loot-table
 results (discs, sherds, trims) are additionally covered by the multi-version
-golden oracle: `tools/generate_golden.py` reads every 1.18.2-26.3 jar and
+golden oracle: `tools/generate_golden.py` reads every 1.18.2-26.4.1 jar and
 `loots-goldentest` compares per-seed `discMask`/`sherdMask` for each supported
 version.
 
@@ -245,12 +246,12 @@ It covers `single` / `list` / `empty` pool elements, fallbacks, weights,
 placement/selection priorities, the sequenced priority queue, the expansion
 hack, junctions, and exact `WORLD_SURFACE_WG` heights.
 
-Version coverage: the 1.20.1, 1.21.1, 1.21.4, 1.21.10, 26.1.2, 26.2 and 26.3
+Version coverage: the 1.20.1, 1.21.1, 1.21.4, 1.21.10, 26.1.2, 26.2, 26.3 and 26.4.1
 jars carry **identical** bastion/trail-ruins/outpost template, pool and structure
 data (verified with `tools/compare_jigsaw_versions.py`; only the outpost
 spawn-override serialization differs). The shared data is therefore used for
-every version from 1.20.1 through 26.3, while `worldgen` selects the matching
-terrain profile (1.20-1.21.4, 1.21.9-26.2, 26.3). 1.19.2 has the same outpost
+every version from 1.20.1 through 26.4, while `worldgen` selects the matching
+terrain profile (1.20-1.21.4, 1.21.9-26.2, 26.3/26.4). 1.19.2 has the same outpost
 templates, code-defined pools and `JigsawStructure` config; its allay-cage
 placement is validated against the real 1.19.2 jar fixtures and uses generation
 profile -3.

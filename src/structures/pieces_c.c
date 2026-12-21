@@ -274,19 +274,21 @@ int loots_mineshaft_type(int mc, unsigned long long seed, int x, int z)
 }
 
 /*
- * Resolved 26.3 `has_structure/mineshaft` tag (nested tags expanded). The mesa
- * variant only accepts `has_structure/mineshaft_mesa`, i.e. the badlands tag.
- * Vanilla does not decide the variant from the surface biome alone: the
- * structure set contains both entries and the weighted selection RNG picks one,
- * whose biome is then checked at the jigsaw start position (which can be deep
- * underground, where cave biomes such as dripstone_caves are allowed).
+ * Resolved 26.3/26.4 `has_structure/mineshaft` tag (nested tags expanded).
+ * 26.4 adds `ice_caves`; older versions never report that biome name.
+ * The mesa variant only accepts `has_structure/mineshaft_mesa`, i.e. the
+ * badlands tag. Vanilla does not decide the variant from the surface biome
+ * alone: the structure set contains both entries and the weighted selection
+ * RNG picks one, whose biome is then checked at the jigsaw start position
+ * (which can be deep underground, where cave biomes such as dripstone_caves
+ * and 26.4 ice_caves are allowed).
  */
 static const char *const kMineshaftNormalBiomes[] = {
     "bamboo_jungle", "beach", "birch_forest", "cherry_grove", "cold_ocean",
     "dappled_forest", "dark_forest", "deep_cold_ocean", "deep_frozen_ocean",
     "deep_lukewarm_ocean", "deep_ocean", "desert", "dripstone_caves",
     "flower_forest", "forest", "frozen_ocean", "frozen_peaks", "frozen_river",
-    "grove", "ice_spikes", "jagged_peaks", "jungle", "lukewarm_ocean",
+    "grove", "ice_caves", "ice_spikes", "jagged_peaks", "jungle", "lukewarm_ocean",
     "lush_caves", "mangrove_swamp", "meadow", "mushroom_fields", "ocean",
     "old_growth_birch_forest", "old_growth_pine_taiga", "old_growth_spruce_taiga",
     "pale_garden", "plains", "river", "savanna", "savanna_plateau",

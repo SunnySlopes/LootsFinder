@@ -57,6 +57,7 @@ VersionFamily versionFamily(int mc)
     if (mc == 33) return VersionFamily::v261;
     if (mc == 34) return VersionFamily::v262;
     if (mc == 35) return VersionFamily::v263;
+    if (mc == 36) return VersionFamily::v264;
     return VersionFamily::unknown;
 }
 
@@ -72,6 +73,7 @@ const char *versionFamilyName(int mc)
     case VersionFamily::v261: return "26.1";
     case VersionFamily::v262: return "26.2";
     case VersionFamily::v263: return "26.3";
+    case VersionFamily::v264: return "26.4";
     default: return "unknown";
     }
 }

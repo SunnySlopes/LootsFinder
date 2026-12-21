@@ -48,7 +48,8 @@ if (LOOTS_WITH_INTERNAL_CUBIOMES)
     "${LOOTS_CUBIOMES}/generator.c" "${LOOTS_CUBIOMES}/layers.c"
     "${LOOTS_CUBIOMES}/biomenoise.c" "${LOOTS_CUBIOMES}/biomes.c"
     "${LOOTS_CUBIOMES}/noise.c" "${LOOTS_CUBIOMES}/terrainnoise.c"
-    "${LOOTS_CUBIOMES}/util.c" "${LOOTS_CUBIOMES}/features/*.c")
+    "${LOOTS_CUBIOMES}/util.c" "${LOOTS_CUBIOMES}/sin.c"
+    "${LOOTS_CUBIOMES}/xrms.c" "${LOOTS_CUBIOMES}/features/*.c")
   add_library(loots_cubiomes STATIC ${LOOTS_CUBIOMES_SRC})
   target_include_directories(loots_cubiomes PUBLIC "${LOOTS_CUBIOMES}")
   set_target_properties(loots_cubiomes PROPERTIES
