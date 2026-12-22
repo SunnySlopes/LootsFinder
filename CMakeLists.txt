@@ -99,7 +99,7 @@ add_library(loots STATIC
   src/stronghold/vendor/stronghold_pieces.c
   src/worldgen/worldgen.cpp
   src/worldgen/perlin_float.cpp
-  src/worldgen/biome_bridge_stub.cpp
+  src/worldgen/biome_bridge.c
   src/worldgen/geode.cpp
   src/worldgen/terrain.cpp
   src/worldgen/carver.cpp
@@ -120,7 +120,7 @@ set(LOOTS_WORLDGEN_DEFS
 set_source_files_properties(
   src/worldgen/worldgen.cpp
   src/worldgen/perlin_float.cpp
-  src/worldgen/biome_bridge_stub.cpp
+  src/worldgen/biome_bridge.c
   src/worldgen/geode.cpp
   src/worldgen/terrain.cpp
   src/worldgen/carver.cpp
@@ -177,6 +177,28 @@ target_include_directories(loots PRIVATE "${LOOTS_CUBIOMES}")
 if (LOOTS_WITH_INTERNAL_CUBIOMES)
   target_link_libraries(loots PUBLIC loots_cubiomes)
 endif()
+
+# 26.3 climate helpers live only in the host native/ module. The host build
+# links those symbols from cubiomes_objs; a nested standalone build compiles
+# the same translation unit into loots so the CLI/tests can still link.
+if (LOOTS_STANDALONE)
+  set(LOOTS_NATIVE_COMPAT "${CMAKE_CURRENT_SOURCE_DIR}/../../native")
+else()
+  set(LOOTS_NATIVE_COMPAT "${CMAKE_SOURCE_DIR}")
+endif()
+if (NOT EXISTS "${LOOTS_NATIVE_COMPAT}/cubiomes263_compat.h")
+  message(FATAL_ERROR
+    "cannot find host native/cubiomes263_compat.h (looked in ${LOOTS_NATIVE_COMPAT})")
+endif()
+target_include_directories(loots PRIVATE "${LOOTS_NATIVE_COMPAT}")
+if (LOOTS_STANDALONE)
+  target_sources(loots PRIVATE "${LOOTS_NATIVE_COMPAT}/cubiomes263_compat.c")
+  set_source_files_properties("${LOOTS_NATIVE_COMPAT}/cubiomes263_compat.c"
+    PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+endif()
+set_source_files_properties(
+  src/worldgen/structure_layout/climate_modern.cpp
+  PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 
 target_compile_features(loots PUBLIC cxx_std_20)
 set_target_properties(loots PROPERTIES

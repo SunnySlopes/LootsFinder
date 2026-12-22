@@ -169,8 +169,10 @@ LayoutEngine::LayoutEngine(int generation, uint64_t seed)
     : tables_(tables(generation)), seed_(seed),
       biomes_(generation < 5 ? geode_biomes_create(seed) : nullptr, geode_biomes_free),
       aliases_(tables_.data.pools.size()), rejected_(tables_.data.templates.size()) {
-    if (generation >= 5)
-        climate_modern_ = std::make_unique<ClimateModern>(seed);
+    if (generation == 5)
+        climate_modern_ = std::make_unique<ClimateModern>(seed, true);
+    else if (generation >= 5)
+        climate_modern_ = std::make_unique<ClimateModern>(seed, false);
     parents_.reserve(64);
     connectors_.reserve(64);
     candidates_.reserve(128);
@@ -257,7 +259,9 @@ Box LayoutEngine::possible_bounds(int cx, int cz) {
             {std::max(b.hi.x, p.x + d), std::max(b.hi.y, p.y + d), std::max(b.hi.z, p.z + d)}};
 }
 
-Chamber LayoutEngine::generate(int cx, int cz) {
+Chamber LayoutEngine::generate(int cx, int cz, std::vector<PieceBox> *out_boxes) {
+    if (out_boxes)
+        out_boxes->clear();
     const auto &data = tables_.data;
     Random random(seed_);
     auto root = start(cx, cz, random);
@@ -279,11 +283,20 @@ Chamber LayoutEngine::generate(int cx, int cz) {
     result.exists = true;
     result.placed.push_back({root_id, rotation, root_pos, root_box, 1, {}});
 
+    // Only real chambers emit piece boxes; callers can skip the exists check.
+    int root_box_index = -1;
+    if (out_boxes) {
+        root_box_index = int(out_boxes->size());
+        out_boxes->push_back({root_box, false, -1});
+    }
+
     struct Piece {
         int id, rotation;
         Vec3 pos;
         Box box;
         int index, ground;
+        bool slow{};
+        int box_index{-1};
     };
 
     struct Task {
@@ -308,17 +321,36 @@ Chamber LayoutEngine::generate(int cx, int cz) {
         true);
     root_space->occupy(root_box);
     std::map<int, std::deque<Task>, std::greater<int>> pending;
-    Task task{{root_id, rotation, root_pos, root_box, 0, 1}, root_space, 0};
+    Task task{{root_id, rotation, root_pos, root_box, 0, 1, false, root_box_index}, root_space, 0};
     auto &parents = parents_;
     auto &connectors = connectors_;
     auto &candidates = candidates_;
     auto &fallbacks = fallbacks_;
+    // Slow-pool children inherit the slow flag down the assembly branch; this
+    // does not consume extra RNG. Cage pieces are 3×2×3 attachments whose
+    // parent is a bracket and whose grandparent is the host room.
+    auto collect_spawners = [&](const Variant &variant, Vec3 pos, bool slow, int box_index) {
+        for (auto p : variant.spawners) {
+            result.spawners.push_back(pos + p);
+            if (slow)
+                result.slow_spawners.push_back(pos + p);
+        }
+        if (out_boxes && box_index >= 0 && !variant.spawners.empty()) {
+            int host = (*out_boxes)[box_index].parent;
+            if (host >= 0)
+                host = (*out_boxes)[host].parent;
+            if (host < 0)
+                host = box_index;
+            (*out_boxes)[host].spawners += int(variant.spawners.size());
+            if (slow)
+                (*out_boxes)[host].slow_spawners += int(variant.spawners.size());
+        }
+    };
     for (;;) {
         auto piece = task.piece;
         const auto &variant = tables_.variants[piece.id][piece.rotation];
         ++result.pieces;
-        for (auto p : variant.spawners)
-            result.spawners.push_back(piece.pos + p);
+        collect_spawners(variant, piece.pos, piece.slow, piece.box_index);
         variant.connector_order(random, parents);
         Space *internal = nullptr;
         for (int parent_index : parents) {
@@ -398,13 +430,19 @@ Chamber LayoutEngine::generate(int cx, int cz) {
                                                  box,
                                                  ground,
                                                  {{connector_pos.x, child_ground_y, connector_pos.z}}});
-                        Piece placed{child_id, child_rotation, pos, box, index, ground};
+                        const bool slow_branch =
+                            piece.slow || (data.slow_spawner_pool >= 0 && parent.pool == data.slow_spawner_pool);
+                        int box_index = -1;
+                        if (out_boxes) {
+                            box_index = int(out_boxes->size());
+                            out_boxes->push_back({box, slow_branch, piece.box_index});
+                        }
+                        Piece placed{child_id, child_rotation, pos, box, index, ground, slow_branch, box_index};
                         if (task.depth + 1 <= data.depth)
                             pending[parent.placement].push_back({placed, available, task.depth + 1});
                         else {
                             ++result.pieces;
-                            for (auto p : child.spawners)
-                                result.spawners.push_back(pos + p);
+                            collect_spawners(child, pos, placed.slow, box_index);
                         }
                         attached = true;
                         break;
@@ -427,6 +465,9 @@ Chamber LayoutEngine::generate(int cx, int cz) {
     }
     std::sort(result.spawners.begin(), result.spawners.end());
     result.spawners.erase(std::unique(result.spawners.begin(), result.spawners.end()), result.spawners.end());
+    std::sort(result.slow_spawners.begin(), result.slow_spawners.end());
+    result.slow_spawners.erase(std::unique(result.slow_spawners.begin(), result.slow_spawners.end()),
+                              result.slow_spawners.end());
     return result;
 }
 }

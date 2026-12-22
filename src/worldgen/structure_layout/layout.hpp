@@ -83,6 +83,8 @@ struct LayoutData {
     int start_pool{}, depth{}, distance{}, padding_bottom{}, padding_top{}, min_y{}, max_y{};
     int start_anchor = -1;
     bool constant_y = false, deep_dark = false;
+    /** Trial-chamber slow-spawner pool id; -1 when the layout has no slow cages. */
+    int slow_spawner_pool = -1;
 };
 
 class Random {
@@ -206,6 +208,21 @@ struct Chamber {
     std::vector<Vec3> spawners;
     int pieces{};
     std::vector<Placed> placed;
+    /** Sorted unique subset of `spawners` that sit on a slow-spawner branch. */
+    std::vector<Vec3> slow_spawners;
+};
+
+/**
+ * Full piece output used by the trial-chamber map overlay. Includes max-depth
+ * leaves. `spawners` / `slow_spawners` are host-room counts: cage attachments
+ * walk two parents (attachment → bracket → room).
+ */
+struct PieceBox {
+    Box box;
+    bool slow{};
+    int parent{-1};
+    int spawners{};
+    int slow_spawners{};
 };
 
 class LayoutEngine {
@@ -259,6 +276,11 @@ class LayoutEngine {
   public:
     LayoutEngine(int generation, uint64_t seed);
     Box possible_bounds(int chunk_x, int chunk_z);
-    Chamber generate(int chunk_x, int chunk_z);
+    /**
+     * When `out_boxes` is non-null, every generated piece (including the root
+     * and max-depth leaves) is appended in placement order. Search / pot
+     * callers omit it and keep the previous allocation profile.
+     */
+    Chamber generate(int chunk_x, int chunk_z, std::vector<PieceBox> *out_boxes = nullptr);
 };
 }

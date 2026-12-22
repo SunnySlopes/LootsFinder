@@ -67,6 +67,9 @@ loots-cli ancient-city --mc 32 --seed 12345 --x 100 --z -200
 
 # evaluate one ocean monument (sponge rooms)
 loots-cli sponge --mc 32 --seed 12345 --x -40 --z 80
+
+# trial-chamber overlay: outer frame, host rooms, cages, pot count
+loots-cli trial-chambers --mc 35 --seed 0 --x -800 --z -1008
 ```
 
 `--mc` is the cubiomes `MC_*` numeric id (`23` = 1.19.2, `25` = 1.20.6,
@@ -104,7 +107,7 @@ src/outpost/                 pillager outpost + allay features
 src/woodland_mansion/        woodland mansion rooms / chests
 src/ocean_ruin/         ocean ruin chests
 src/trail_ruins/             trail ruins processor + suspicious gravel
-src/trial_chambers/          trial-chamber decorated pots (Creator music box)
+src/trial_chambers/          trial-chamber pots, outer frames, and cages
 src/shipwreck/               shipwreck
 src/desert_jungle/           desert pyramid + jungle temple
 src/stronghold/              stronghold 1.18 simulator (moved from third_party)
@@ -195,6 +198,7 @@ The module owns the 26.3 ancient-city layout and exact terrain queries, so
 | 6 non-renewable music discs (Pigstep, Otherside, 5 fragments, Relic, Bounce, Creator) | done | done |
 | abandoned mineshaft layer | done (1.18.2-26.3) | done (26.3) |
 | trial-chamber decorated pots | done (positions/templates) | done (positions) |
+| trial-chamber outer frames and cages | done | done |
 | 17 pottery sherds | done | done |
 | desert pyramid sherds (4) | done (1.20+) | done |
 | desert well presence (terrain support) | done (approx) | done; solid/volume gate; map shows translucent + note |

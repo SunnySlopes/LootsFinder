@@ -71,6 +71,9 @@ loots-cli sponge --mc 32 --seed 12345 --x -40 --z 80
 
 # 求值一座海底遗迹（可疑沙 / 嗅探兽蛋）
 loots-cli ocean-ruin --mc 35 --seed 12345 --x 10592 --z -2080
+
+# 试炼密室：外框、宿主房间、笼子与陶罐数量
+loots-cli trial-chambers --mc 35 --seed 0 --x -800 --z -1008
 ```
 
 `--mc` 使用 cubiomes 的 `MC_*` 数字 id：
@@ -117,6 +120,7 @@ src/outpost/                 掠夺者前哨站 + 悦灵 feature
 src/woodland_mansion/        林地府邸房间 / 箱子
 src/ocean_ruin/              海底遗迹箱子 / 可疑沙
 src/trail_ruins/             古迹废墟 processor + 可疑砂砾
+src/trial_chambers/          试炼密室陶罐、外框与笼子
 src/shipwreck/               沉船
 src/desert_jungle/           沙漠神殿 + 丛林神殿
 src/stronghold/              要塞 1.18 模拟器（从 third_party 移入）
@@ -204,6 +208,7 @@ python tools/verify_py/verify_loot_tables.py
 | 6 张不可再生唱片 | 已完成 | 已完成 |
 | 废弃矿井箱子矿车 | 已完成 | 已完成 |
 | 试炼密室饰纹陶罐 | 已完成（位置/模板） | 已完成（位置） |
+| 试炼密室外框与笼子 | 已完成 | 已完成 |
 | 17 种陶片 | 已完成 | 已完成 |
 | 沙漠神殿陶片（4 种） | 已完成 | 已完成 |
 | 沙漠水井存在性（地表支撑） | 已完成（近似） | 已完成；地图半透明 + 提示 |

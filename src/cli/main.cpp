@@ -53,6 +53,7 @@ void usage()
         "  loots-cli end-city     --mc <id> --seed <n> --x <n> --z <n>\n"
         "  loots-cli mineshaft    --mc <id> --seed <n> --x <n> --z <n>\n"
         "  loots-cli trial-pots   --mc <id> --seed <n> --x <n> --z <n>\n"
+        "  loots-cli trial-chambers --mc <id> --seed <n> --x <n> --z <n>\n"
         "  loots-cli desert-pyramid --mc <id> --seed <n> --x <n> --z <n>\n"
         "  loots-cli desert-well    --mc <id> --seed <n> --x <n> --z <n>\n"
         "  loots-cli jungle-temple  --mc <id> --seed <n> --x <n> --z <n>\n"
@@ -391,6 +392,46 @@ int cmdTrialPots(const std::vector<std::string> &flags)
     return 0;
 }
 
+int cmdTrialChambers(const std::vector<std::string> &flags)
+{
+    long long mc = 0, seed = 0, x = 0, z = 0;
+    if (!flagValue(flags, "mc", &mc) || !flagValue(flags, "seed", &seed) ||
+        !flagValue(flags, "x", &x) || !flagValue(flags, "z", &z)) {
+        std::fputs("trial-chambers needs --mc --seed --x --z\n", stderr);
+        return 2;
+    }
+    loots::TrialChamberOverlay overlay;
+    const bool ok = loots::trialChamberOverlay(static_cast<int>(mc), static_cast<uint64_t>(seed),
+                                               static_cast<int>(x) >> 4, static_cast<int>(z) >> 4,
+                                               overlay);
+    std::printf("{\n  \"supported\": %s, \"exists\": %s, \"pieces\": %d,\n",
+                jsonBool(ok), jsonBool(overlay.exists), overlay.pieces);
+    std::printf("  \"bounds\": { \"minX\": %d, \"minY\": %d, \"minZ\": %d, "
+                "\"maxX\": %d, \"maxY\": %d, \"maxZ\": %d },\n",
+                overlay.bounds.minX, overlay.bounds.minY, overlay.bounds.minZ,
+                overlay.bounds.maxX, overlay.bounds.maxY, overlay.bounds.maxZ);
+    std::printf("  \"frames\": [\n");
+    for (size_t i = 0; i < overlay.frames.size(); i++) {
+        const auto &frame = overlay.frames[i];
+        std::printf("    { \"minX\": %d, \"minY\": %d, \"minZ\": %d, "
+                    "\"maxX\": %d, \"maxY\": %d, \"maxZ\": %d, "
+                    "\"spawners\": %d, \"slowSpawners\": %d }%s\n",
+                    frame.box.minX, frame.box.minY, frame.box.minZ,
+                    frame.box.maxX, frame.box.maxY, frame.box.maxZ,
+                    frame.spawners, frame.slowSpawners,
+                    i + 1 < overlay.frames.size() ? "," : "");
+    }
+    std::printf("  ],\n  \"spawners\": [\n");
+    for (size_t i = 0; i < overlay.spawners.size(); i++) {
+        const auto &spawner = overlay.spawners[i];
+        std::printf("    { \"x\": %d, \"y\": %d, \"z\": %d, \"slow\": %s }%s\n",
+                    spawner.x, spawner.y, spawner.z, jsonBool(spawner.slow),
+                    i + 1 < overlay.spawners.size() ? "," : "");
+    }
+    std::printf("  ],\n  \"pots\": %zu\n}\n", overlay.pots.size());
+    return 0;
+}
+
 int cmdSilence(const std::vector<std::string> &flags)
 {
 #ifndef LOOTS_HAS_GEODE
@@ -717,6 +758,7 @@ int main(int argc, char **argv)
     if (cmd == "end-city") return cmdEndCity(flags);
     if (cmd == "mineshaft") return cmdMineshaft(flags);
     if (cmd == "trial-pots") return cmdTrialPots(flags);
+    if (cmd == "trial-chambers") return cmdTrialChambers(flags);
     // `underwater-ruin` is kept as a deprecated alias for older scripts.
     if (cmd == "ocean-ruin" || cmd == "underwater-ruin") return cmdOceanRuin(flags);
     if (cmd == "woodland-mansion") return cmdWoodlandMansion(flags);
