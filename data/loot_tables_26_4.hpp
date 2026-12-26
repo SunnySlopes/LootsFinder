@@ -348,6 +348,7 @@ inline const Op kOps[] = {
 
 inline const Condition kConditions[] = {
     {ConditionType::biome, R"(sulfur_caves)"},
+    {ConditionType::random_chance, R"(0.3)"},
 };
 
 inline const Entry kEntries[] = {
@@ -860,6 +861,16 @@ inline const Entry kEntries[] = {
     {5, ItemKind::other, 330, 1, "diamond", 1, 0},
     {5, ItemKind::other, 331, 1, "emerald_block", 1, 0},
     {1, ItemKind::other, 332, 1, "diamond_block", 1, 0},
+    // chests/igloo_chest (26.4+): junk / golden apple / 30% Flurry.
+    {15, ItemKind::other, 12, 1, "apple", 0, 0},
+    {15, ItemKind::other, 13, 1, "coal", 0, 0},
+    {10, ItemKind::other, 12, 1, "gold_nugget", 0, 0},
+    {2, ItemKind::other, 0, 0, "stone_axe", 0, 0},
+    {10, ItemKind::other, 0, 0, "rotten_flesh", 0, 0},
+    {1, ItemKind::other, 0, 0, "emerald", 0, 0},
+    {10, ItemKind::other, 85, 1, "wheat", 0, 0},
+    {1, ItemKind::other, 0, 0, "golden_apple", 0, 0},
+    {1, ItemKind::disc_flurry, 0, 0, "music_disc_flurry", 0, 0},
 };
 
 inline const Pool kPools[] = {
@@ -936,6 +947,9 @@ inline const Pool kPools[] = {
     {1, 1, 491, 2},
     {1, 4, 493, 8},
     {1, 1, 501, 8},
+    {2, 8, 509, 7},
+    {1, 1, 516, 1},
+    {1, 1, 517, 1, 1, 1},
 };
 
 inline const Table kTables[] = {
@@ -968,6 +982,7 @@ inline const Table kTables[] = {
     {"chests/stronghold_corridor", 36, 36, 69, 2, R"(26.4.1)"},
     {"chests/stronghold_crossing", 36, 36, 71, 1, R"(26.4.1)"},
     {"pots/trial_chambers/corridor", 36, 36, 72, 1, R"(26.4.1)"},
+    {"chests/igloo_chest", 36, 36, 73, 3, R"(26.4.1)"},
 };
 
 } // namespace data264

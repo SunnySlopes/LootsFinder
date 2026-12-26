@@ -74,6 +74,9 @@ loots-cli ocean-ruin --mc 35 --seed 12345 --x 10592 --z -2080
 
 # 试炼密室：外框、宿主房间、笼子与陶罐数量
 loots-cli trial-chambers --mc 35 --seed 0 --x -800 --z -1008
+
+# 雪屋：地下室箱子 / Flurry（26.4+）
+loots-cli igloo --mc 36 --seed 12345 --x 100 --z -200
 ```
 
 `--mc` 使用 cubiomes 的 `MC_*` 数字 id：
@@ -206,6 +209,7 @@ python tools/verify_py/verify_loot_tables.py
 | 要塞图书馆眼眸纹饰 | 已完成 | 已完成 |
 | 要塞末地门房间 | 已完成 | 已完成 |
 | 6 张不可再生唱片 | 已完成 | 已完成 |
+| 雪屋 Flurry 唱片（26.4+） | 已完成（仅提示） | 不适用 |
 | 废弃矿井箱子矿车 | 已完成 | 已完成 |
 | 试炼密室饰纹陶罐 | 已完成（位置/模板） | 已完成（位置） |
 | 试炼密室外框与笼子 | 已完成 | 已完成 |

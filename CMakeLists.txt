@@ -93,6 +93,7 @@ add_library(loots STATIC
   src/trail_ruins/trail_ruins.cpp
   src/trial_chambers/trial_chambers.cpp
   src/shipwreck/shipwreck.cpp
+  src/igloo/igloo.cpp
   src/desert_jungle/fixed_structures.cpp
   src/stronghold/stronghold.cpp
   src/stronghold/sh1_18.c

@@ -59,6 +59,8 @@ enum LootDiscBits : uint32_t {
     LootDisc_Bounce = 1u << 4,
     /** The chest contains at least one `disc_fragment_5` (count: `discFragments`). */
     LootDisc_Fragment5 = 1u << 5,
+    /** 26.4+ igloo basement chest (`music_disc_flurry`). */
+    LootDisc_Flurry = 1u << 6,
 };
 
 /** Non-template container loot, bit flags for `ChestReward::miscKinds`. */

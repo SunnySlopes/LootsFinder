@@ -52,6 +52,10 @@ int loots_jungle_pieces(int mc, unsigned long long seed, int x, int z,
 int loots_shipwreck_pieces(int mc, unsigned long long seed, int x, int z,
                            loots_piece_result *out);
 
+/** Igloo: uses getVariant() for basement / rotation / shaft depth. */
+int loots_igloo_pieces(int mc, unsigned long long seed, int x, int z,
+                       loots_piece_result *out);
+
 /** Abandoned mineshaft at block (x, z); uses getMineshaftLoot(). */
 int loots_mineshaft_pieces(int mc, unsigned long long seed, int x, int z,
                            loots_piece_result *out);

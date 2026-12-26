@@ -210,6 +210,18 @@ int loots_shipwreck_pieces(int mc, unsigned long long seed, int x, int z,
     return generate_biome(mc, seed, x, z, Shipwreck, biome, &sv, out);
 }
 
+int loots_igloo_pieces(int mc, unsigned long long seed, int x, int z,
+                       loots_piece_result *out)
+{
+    StructureVariant sv;
+    if (!out) return 0;
+    /* getStructurePieces(Igloo) reads sv->basement / rotation / size.
+     * A NULL variant would skip the basement chest. */
+    if (!getVariant(&sv, Igloo, mc, seed, x, z, -1))
+        return 0;
+    return generate_biome(mc, seed, x, z, Igloo, 0, &sv, out);
+}
+
 int loots_mineshaft_pieces(int mc, unsigned long long seed, int x, int z,
                            loots_piece_result *out)
 {

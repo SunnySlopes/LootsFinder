@@ -23,21 +23,25 @@ enum class ItemKind : uint8_t {
     sherd_blade, sherd_explorer, sherd_mourner, sherd_plenty,
     sherd_archer, sherd_miner, sherd_prize, sherd_skull,
     sherd_arms_up, sherd_brewer,
+    // 26.4+ igloo disc (appended so older tables keep their ItemKind values).
+    disc_flurry,
 };
 
 enum class OpCode : uint8_t { set_count, set_damage, enchant_randomly, enchant_with_levels,
                               set_stew_effect, unsupported, set_instrument };
 
-// Entry-level condition kinds.  Only biome predicates are modelled; an
-// unsupported kind makes evaluateChest() stop instead of guessing.
-enum class ConditionType : uint8_t { none = 0, biome = 1, unsupported = 2 };
+// Entry- and pool-level condition kinds.  Biome predicates and pool
+// random_chance are modelled; an unsupported kind makes evaluateChest()
+// stop instead of guessing.
+enum class ConditionType : uint8_t { none = 0, biome = 1, unsupported = 2, random_chance = 3 };
 
 // flags: bit0 = add (set_count), bit1 = uniform/consumes RNG, bit2 = explicit enchant option
 struct Op { OpCode code; uint8_t flags; int16_t min; int16_t max; const char *arg; };
 struct Condition { ConditionType type; const char *arg; };
 struct Entry { int16_t weight; ItemKind kind; uint16_t firstOp; uint8_t opCount; const char *item;
                uint8_t firstCond; uint8_t condCount; };
-struct Pool { int16_t rollMin; int16_t rollMax; uint16_t first; uint16_t count; };
+struct Pool { int16_t rollMin; int16_t rollMax; uint16_t first; uint16_t count;
+              uint8_t firstCond = 0; uint8_t condCount = 0; };
 struct Table { const char *name; int16_t mcLo; int16_t mcHi; uint16_t first; uint16_t count;
                const char *source; };
 

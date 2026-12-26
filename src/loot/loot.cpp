@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -50,6 +51,12 @@ TableData findTable(const char *name, int mc)
     // Full paths must match exactly so archaeology/desert_pyramid never hits
     // chests/desert_pyramid through the short-name fallback.
     const bool allowShort = slash == nullptr;
+
+    // Igloo chests only carry Flurry from 26.4; older bands have no tracked table.
+    if (mc >= 0 && mc < 36 &&
+        (tableNameExact(name, "chests/igloo_chest") ||
+         (allowShort && tableNameShort(shortName, "chests/igloo_chest"))))
+        return {};
 
     if (mc >= 36 || mc < 0) {
         for (const auto &table : data264::kTables) {
@@ -233,6 +240,61 @@ bool entryAllowed(const TableData &tables, const data::Entry &entry, int mc,
         case data::ConditionType::biome:
             if (!biomeMatches(mc, context.biome, condition.arg)) return false;
             break;
+        case data::ConditionType::unsupported:
+        default:
+            unknown = true;
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Pool-level condition gate, evaluated before rolls (vanilla LootPool).
+ * `random_chance` consumes one nextFloat even when the pool is skipped.
+ */
+/** Locale-independent parse of a decimal chance such as "0.3". */
+float parseChance(const char *arg)
+{
+    if (!arg || !arg[0]) return 0.f;
+    float value = 0.f;
+    float scale = 0.1f;
+    bool frac = false;
+    for (const char *p = arg; *p; ++p) {
+        if (*p == '.') {
+            frac = true;
+            continue;
+        }
+        if (*p < '0' || *p > '9') break;
+        if (!frac) value = value * 10.f + static_cast<float>(*p - '0');
+        else {
+            value += static_cast<float>(*p - '0') * scale;
+            scale *= 0.1f;
+        }
+    }
+    return value;
+}
+
+bool poolAllowed(const TableData &tables, const data::Pool &pool, LegacyRandom &rng,
+                 bool &unknown)
+{
+    if (pool.condCount == 0) return true;
+    if (!tables.conditions) {
+        unknown = true;
+        return false;
+    }
+    for (int i = 0; i < pool.condCount; i++) {
+        const data::Condition &condition =
+            tables.conditions[pool.firstCond + static_cast<uint16_t>(i)];
+        switch (condition.type) {
+        case data::ConditionType::none:
+            break;
+        case data::ConditionType::random_chance: {
+            const float chance = parseChance(condition.arg);
+            if (!(rng.nextFloat() < chance)) return false;
+            break;
+        }
+        case data::ConditionType::biome:
         case data::ConditionType::unsupported:
         default:
             unknown = true;
@@ -441,6 +503,10 @@ ChestReward evaluateChest(const char *tableName, uint64_t lootSeed, int mc,
 
     for (int p = 0; p < table->count && !unknown; p++) {
         const data::Pool &pool = tables.pools[table->first + p];
+        if (!poolAllowed(tables, pool, rng, unknown)) {
+            if (unknown) break;
+            continue;
+        }
         const int rolls = rollCount(rng, pool.rollMin, pool.rollMax);
         int totalWeight = 0;
         for (int i = 0; i < pool.count; i++) {
@@ -562,6 +628,7 @@ ChestReward evaluateChest(const char *tableName, uint64_t lootSeed, int mc,
                 out.discKinds |= LootDisc_CreatorMusicBox;
                 break;
             case data::ItemKind::disc_bounce: out.discKinds |= LootDisc_Bounce; break;
+            case data::ItemKind::disc_flurry: out.discKinds |= LootDisc_Flurry; break;
             case data::ItemKind::disc_fragment_5:
                 out.discKinds |= LootDisc_Fragment5;
                 out.discFragments = static_cast<uint16_t>(out.discFragments + count);

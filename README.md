@@ -70,6 +70,9 @@ loots-cli sponge --mc 32 --seed 12345 --x -40 --z 80
 
 # trial-chamber overlay: outer frame, host rooms, cages, pot count
 loots-cli trial-chambers --mc 35 --seed 0 --x -800 --z -1008
+
+# igloo basement chest / Flurry (26.4+)
+loots-cli igloo --mc 36 --seed 12345 --x 100 --z -200
 ```
 
 `--mc` is the cubiomes `MC_*` numeric id (`23` = 1.19.2, `25` = 1.20.6,
@@ -196,6 +199,7 @@ The module owns the 26.3 ancient-city layout and exact terrain queries, so
 | stronghold library eye trim | done | done |
 | stronghold End portal room | done | done |
 | 6 non-renewable music discs (Pigstep, Otherside, 5 fragments, Relic, Bounce, Creator) | done | done |
+| igloo Flurry disc (26.4+) | done (hint) | n/a |
 | abandoned mineshaft layer | done (1.18.2-26.3) | done (26.3) |
 | trial-chamber decorated pots | done (positions/templates) | done (positions) |
 | trial-chamber outer frames and cages | done | done |
